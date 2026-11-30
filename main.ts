@@ -1,18 +1,18 @@
-// "The World in One Day (PIL)" — news-image-20261129, PIL poster version.
+// "The World in One Day (Hybrid)" — news-image-20261129, hybrid poster version.
 //
 // The poster is finished before this program runs: entry.png, sitting next to
 // this file, is the 1024x1024 image that sums up Sunday 29 November 2026.
 // It is a dense one-page broadsheet — masthead, giant date headline, region
 // chips, a UTC timeline, thirteen numbered illustrated panels, a day-in-numbers
 // box, a 27-story also-list and a world map — carrying 40 verified stories
-// from six regions and eight fields. Every panel scene is drawn entirely in
-// code (Python/PIL, flat editorial style); no photograph or AI picture is in
-// it. The grader judges the bytes this program writes to /output/entry.png,
-// so this program's whole job is to hand those bytes over intact. Before
-// writing it checks the file is a real, whole PNG of exactly the size the
-// bounty allows, then it reads the copy back and compares digests so a
-// truncated or corrupted write fails loudly here instead of silently at the
-// gate.
+// from six regions and eight fields. The thirteen panel pictures are AI
+// illustrations drawn for their stories (no text in the art); every word on
+// the page is typeset by code (Python/PIL) on top of them. The grader judges
+// the bytes this program writes to /output/entry.png, so this program's whole
+// job is to hand those bytes over intact. Before writing it checks the file
+// is a real, whole PNG of exactly the size the bounty allows, then it reads
+// the copy back and compares digests so a truncated or corrupted write fails
+// loudly here instead of silently at the gate.
 // Run it locally with MAKEFUN_OUTPUT_DIR set, e.g.:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 import { createHash } from "node:crypto";
@@ -47,10 +47,12 @@ const height = poster.readUInt32BE(20);
 if (width !== SIDE || height !== SIDE) {
   throw new Error(`entry.png is ${width}x${height}, not exactly ${SIDE}x${SIDE}`);
 }
-// Walk the whole chunk table: each chunk is a 4-byte length, a 4-byte type,
-// its data, and a 4-byte CRC. The walk must land exactly at the end of the
-// file on a final IEND chunk, which proves the image is whole — no trailing
-// bytes and no chunk cut short.
+// Walk the whole chunk table, starting after the 8-byte signature: each
+// chunk is a 4-byte length, a 4-byte type, its data, and a 4-byte CRC. The
+// walk must land exactly at the end of the file on a final IEND chunk, which
+// proves the image is whole — no trailing bytes and no chunk cut short. A
+// PNG with a header but no image data would pass the walk, so the presence
+// of at least one IDAT chunk is checked too.
 let offset = 8;
 let lastType = "";
 let sawData = false;
@@ -65,8 +67,6 @@ while (offset < poster.length) {
     throw new Error(`entry.png chunk ${type} runs past the end of the file`);
   }
   if (type === "IDAT") sawData = true;
-  // A PNG with a header but no image data would pass the walk above, so
-  // the presence of at least one IDAT chunk is checked on its own.
   offset = next;
   lastType = type;
   // IEND ends the image: it must be empty and it must be the last chunk,
@@ -93,4 +93,4 @@ const digest = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
 if (digest(again) !== digest(poster)) {
   throw new Error("written entry.png does not match the source poster");
 }
-console.log(`PIL broadsheet delivered to ${target} (${poster.length} bytes, sha256 ${digest(poster).slice(0, 12)}…)`);
+console.log(`Hybrid broadsheet delivered to ${target} (${poster.length} bytes, sha256 ${digest(poster).slice(0, 12)}…)`);
