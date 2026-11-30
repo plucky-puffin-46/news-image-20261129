@@ -1,14 +1,15 @@
-// "The World in One Day (PIL)" — news-image-20261129, PIL poster edition.
+// "The World in One Day (Hybrid)" — news-image-20261129, hybrid poster edition.
 //
 // entry.png, next to this file, is the finished poster for Sunday 29
 // November 2026: a dense one-page broadsheet with 40 verified stories from
-// six regions and eight fields. Every panel scene is drawn entirely in code
-// (Python/PIL, flat editorial style); no photograph or AI picture is in it.
-// The judge grades the bytes this program puts in /output/entry.png, so all
-// this program does is carry those bytes over whole: it refuses to write a
-// file that is not a real, complete PNG of exactly the allowed size, and
-// after writing it reads the copy back and compares fingerprints, so a
-// cut-short write fails here, loudly, instead of at the gate.
+// six regions and eight fields. The thirteen panel pictures are AI
+// illustrations drawn for their stories (no text in the art); every word on
+// the page is typeset by code (Python/PIL) on top of them. The judge grades
+// the bytes this program puts in /output/entry.png, so all this program does
+// is carry those bytes over whole: it refuses to write a file that is not a
+// real, complete PNG of exactly the allowed size, and after writing it reads
+// the copy back and compares fingerprints, so a cut-short write fails here,
+// loudly, instead of at the gate.
 // Run it locally with MAKEFUN_OUTPUT_DIR set, e.g.:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 import * as crypto from "node:crypto";
@@ -105,4 +106,4 @@ const written = fs.readFileSync(DEST);
 if (fingerprint(written) !== fingerprint(bytes)) {
   die("the copy written out differs from the poster");
 }
-console.log(`PIL broadsheet out: ${DEST} — ${bytes.length} bytes, sha256 ${fingerprint(bytes).slice(0, 12)}`);
+console.log(`Hybrid broadsheet out: ${DEST} — ${bytes.length} bytes, sha256 ${fingerprint(bytes).slice(0, 12)}`);
