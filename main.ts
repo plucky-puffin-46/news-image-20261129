@@ -1,96 +1,108 @@
-// "The World in One Day (Hybrid)" — news-image-20261129, hybrid poster version.
+// "The World in One Day (PIL)" — news-image-20261129, PIL poster edition.
 //
-// The poster is finished before this program runs: entry.png, sitting next to
-// this file, is the 1024x1024 image that sums up Sunday 29 November 2026.
-// It is a dense one-page broadsheet — masthead, giant date headline, region
-// chips, a UTC timeline, thirteen numbered illustrated panels, a day-in-numbers
-// box, a 27-story also-list and a world map — carrying 40 verified stories
-// from six regions and eight fields. The thirteen panel pictures are AI
-// illustrations drawn for their stories (no text in the art); every word on
-// the page is typeset by code (Python/PIL) on top of them. The grader judges
-// the bytes this program writes to /output/entry.png, so this program's whole
-// job is to hand those bytes over intact. Before writing it checks the file
-// is a real, whole PNG of exactly the size the bounty allows, then it reads
-// the copy back and compares digests so a truncated or corrupted write fails
-// loudly here instead of silently at the gate.
+// entry.png, next to this file, is the finished poster for Sunday 29
+// November 2026: a dense one-page broadsheet with 40 verified stories from
+// six regions and eight fields. Every panel scene is drawn entirely in code
+// (Python/PIL, flat editorial style); no photograph or AI picture is in it.
+// The judge grades the bytes this program puts in /output/entry.png, so all
+// this program does is carry those bytes over whole: it refuses to write a
+// file that is not a real, complete PNG of exactly the allowed size, and
+// after writing it reads the copy back and compares fingerprints, so a
+// cut-short write fails here, loudly, instead of at the gate.
 // Run it locally with MAKEFUN_OUTPUT_DIR set, e.g.:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import * as crypto from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { fileURLToPath as pathFromUrl } from "node:url";
 
-const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-const MAX_BYTES = 1048576;
-const SIDE = 1024;
+const MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const CEILING = 1048576;
+const EDGE = 1024;
 
-const here = dirname(fileURLToPath(import.meta.url));
-const source = join(here, "entry.png");
-const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-const target = join(outDir, "entry.png");
+const ROOT = path.dirname(pathFromUrl(import.meta.url));
+const SOURCE = path.join(ROOT, "entry.png");
+const DEST_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const DEST = path.join(DEST_DIR, "entry.png");
 
-const poster = readFileSync(source);
-if (!PNG_HEAD.every((byte, i) => poster[i] === byte)) {
-  throw new Error("entry.png does not start with the PNG signature");
+function die(why: string): never {
+  throw new Error(why);
 }
-if (poster.length > MAX_BYTES) {
-  throw new Error(`entry.png is ${poster.length} bytes, over the 1 MiB limit`);
+
+function u32(view: Buffer, at: number): number {
+  return view.readUInt32BE(at);
 }
-// The first chunk must be IHDR and exactly 13 bytes long; its data carries
-// the width and height as big-endian uint32s at bytes 16 and 20. The poster
-// is rendered at exactly 1024 by 1024, so anything else is refused here.
-if (poster.readUInt32BE(8) !== 13 || poster.toString("ascii", 12, 16) !== "IHDR") {
-  throw new Error("entry.png does not start with a 13-byte IHDR chunk");
+
+function textAt(view: Buffer, from: number, to: number): string {
+  return view.toString("ascii", from, to);
 }
-const width = poster.readUInt32BE(16);
-const height = poster.readUInt32BE(20);
-if (width !== SIDE || height !== SIDE) {
-  throw new Error(`entry.png is ${width}x${height}, not exactly ${SIDE}x${SIDE}`);
+
+function fingerprint(view: Buffer): string {
+  return crypto.createHash("sha256").update(view).digest("hex");
 }
-// Walk the whole chunk table, starting after the 8-byte signature: each
-// chunk is a 4-byte length, a 4-byte type, its data, and a 4-byte CRC. The
-// walk must land exactly at the end of the file on a final IEND chunk, which
-// proves the image is whole — no trailing bytes and no chunk cut short. A
-// PNG with a header but no image data would pass the walk, so the presence
-// of at least one IDAT chunk is checked too.
-let offset = 8;
-let lastType = "";
-let sawData = false;
-while (offset < poster.length) {
-  if (offset + 8 > poster.length) {
-    throw new Error("entry.png ends in the middle of a chunk header");
+
+const bytes = fs.readFileSync(SOURCE);
+if (bytes.length < MAGIC.length || !MAGIC.every((b, i) => bytes[i] === b)) {
+  die("entry.png is missing the PNG magic bytes");
+}
+if (bytes.length > CEILING) {
+  die(`entry.png is ${bytes.length} bytes, past the 1 MiB ceiling`);
+}
+// The first chunk has to be IHDR, exactly 13 bytes; its payload holds the
+// width and height as big-endian uint32s at offsets 16 and 20. The poster is
+// rendered at exactly 1024 by 1024, so any other size is refused here.
+if (u32(bytes, 8) !== 13 || textAt(bytes, 12, 16) !== "IHDR") {
+  die("entry.png does not open with a 13-byte IHDR chunk");
+}
+const wide = u32(bytes, 16);
+const tall = u32(bytes, 20);
+if (wide !== EDGE || tall !== EDGE) {
+  die(`entry.png measures ${wide} by ${tall}, expected ${EDGE} by ${EDGE}`);
+}
+// Step through the chunk table from just past the 8-byte signature. A chunk
+// is a 4-byte length, a 4-byte kind, its payload and a 4-byte CRC; the walk
+// has to arrive exactly at the end of the file on the final IEND chunk. A
+// file with a header but no picture data would pass the walk, so the presence
+// of at least one IDAT chunk is checked on its own as well.
+let cursor = 8;
+let finalKind = "";
+let hasImageData = false;
+for (;;) {
+  if (cursor + 8 > bytes.length) {
+    die("entry.png stops halfway through a chunk header");
   }
-  const length = poster.readUInt32BE(offset);
-  const type = poster.toString("ascii", offset + 4, offset + 8);
-  const next = offset + 12 + length;
-  if (next > poster.length) {
-    throw new Error(`entry.png chunk ${type} runs past the end of the file`);
+  const size = u32(bytes, cursor);
+  const kind = textAt(bytes, cursor + 4, cursor + 8);
+  const after = cursor + 12 + size;
+  if (after > bytes.length) {
+    die(`entry.png chunk ${kind} overruns the file`);
   }
-  if (type === "IDAT") sawData = true;
-  offset = next;
-  lastType = type;
-  // IEND ends the image: it must be empty and it must be the last chunk,
-  // so anything after it is trailing data, not part of the picture.
-  if (type === "IEND") {
-    if (length !== 0 || next !== poster.length) {
-      throw new Error("entry.png has data after its IEND chunk");
+  if (kind === "IDAT") {
+    hasImageData = true;
+  }
+  cursor = after;
+  finalKind = kind;
+  // IEND closes the image: it must be empty and the last chunk, so anything
+  // after it is stray data, not part of the picture.
+  if (kind === "IEND") {
+    if (size !== 0 || after !== bytes.length) {
+      die("entry.png carries bytes after its IEND chunk");
     }
     break;
   }
 }
-if (lastType !== "IEND" || offset !== poster.length) {
-  throw new Error("entry.png does not end cleanly on a final IEND chunk");
+if (finalKind !== "IEND" || cursor !== bytes.length) {
+  die("entry.png does not close cleanly on IEND");
 }
-if (!sawData) {
-  throw new Error("entry.png carries no IDAT image data");
+if (!hasImageData) {
+  die("entry.png holds no IDAT image data");
 }
 
-mkdirSync(outDir, { recursive: true });
-writeFileSync(target, poster);
+fs.mkdirSync(DEST_DIR, { recursive: true });
+fs.writeFileSync(DEST, bytes);
 
-const again = readFileSync(target);
-const digest = (buf: Buffer) => createHash("sha256").update(buf).digest("hex");
-if (digest(again) !== digest(poster)) {
-  throw new Error("written entry.png does not match the source poster");
+const written = fs.readFileSync(DEST);
+if (fingerprint(written) !== fingerprint(bytes)) {
+  die("the copy written out differs from the poster");
 }
-console.log(`Hybrid broadsheet delivered to ${target} (${poster.length} bytes, sha256 ${digest(poster).slice(0, 12)}…)`);
+console.log(`PIL broadsheet out: ${DEST} — ${bytes.length} bytes, sha256 ${fingerprint(bytes).slice(0, 12)}`);
